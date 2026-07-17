@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>학생 코드 조회</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", -apple-system, sans-serif;
+    background: linear-gradient(160deg, #eef2ff 0%, #f5f3ff 60%, #fdf4ff 100%);
+    min-height: 100vh;
+    color: #1e1b4b;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 60px; }
+  header { text-align: center; padding: 28px 0 20px; }
+  header h1 { font-size: 1.6rem; letter-spacing: -0.02em; }
+  header p { color: #6366f1; margin-top: 6px; font-size: 0.95rem; }
+  .card {
+    background: #fff; border-radius: 16px; padding: 22px;
+    box-shadow: 0 4px 20px rgba(99, 102, 241, 0.10);
+    margin-bottom: 18px;
+  }
+  .hidden { display: none !important; }
+
+  /* 업로드 영역 */
+  .sr-only {
+    position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  #dropzone {
+    display: block;
+    border: 2px dashed #a5b4fc; border-radius: 14px;
+    padding: 40px 16px; text-align: center; cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  #dropzone:hover, #dropzone.drag { background: #eef2ff; border-color: #6366f1; }
+  #dropzone .icon { font-size: 2.4rem; }
+  #dropzone strong { display: block; margin-top: 10px; font-size: 1.05rem; }
+  #dropzone span { display: block; margin-top: 6px; color: #64748b; font-size: 0.88rem; }
+
+  label.field { display: block; margin: 14px 0 6px; font-weight: 700; font-size: 0.92rem; }
+  .colpick-hint { margin-top: 14px; font-size: 0.85rem; color: #64748b; }
+  input[type="text"], select {
+    width: 100%; padding: 12px 14px; font-size: 1rem;
+    border: 1.5px solid #c7d2fe; border-radius: 10px; outline: none;
+    background: #fff; color: inherit;
+  }
+  input[type="text"]:focus, select:focus { border-color: #6366f1; }
+
+  .btn {
+    display: inline-block; width: 100%; padding: 14px; margin-top: 16px;
+    background: #6366f1; color: #fff; font-size: 1.05rem; font-weight: 700;
+    border: none; border-radius: 12px; cursor: pointer;
+  }
+  .btn:hover { background: #4f46e5; }
+  .btn.ghost { background: #eef2ff; color: #4f46e5; }
+  .btn.ghost:hover { background: #e0e7ff; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #eef2ff; text-align: left; }
+  th { color: #6366f1; font-size: 0.85rem; }
+  .tablebox { max-height: 300px; overflow-y: auto; margin-top: 8px; border: 1px solid #eef2ff; border-radius: 10px; }
+
+  .linkbox {
+    margin-top: 12px; padding: 12px; background: #f8fafc;
+    border: 1px solid #e2e8f0; border-radius: 10px;
+    font-size: 0.8rem; word-break: break-all; color: #475569;
+    max-height: 90px; overflow-y: auto;
+  }
+  .notice { margin-top: 12px; font-size: 0.85rem; color: #64748b; line-height: 1.6; }
+  .error {
+    background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;
+    border-radius: 10px; padding: 12px 14px; margin-top: 14px; font-size: 0.92rem;
+  }
+  .success-badge { color: #059669; font-weight: 700; font-size: 0.9rem; margin-top: 10px; display: inline-block; }
+
+  /* 학생 결과 카드 */
+  .result-card {
+    margin-top: 16px; padding: 24px; border-radius: 16px; text-align: center;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff;
+  }
+  .result-card .who { font-size: 1.05rem; opacity: 0.9; }
+  .result-card .code {
+    font-size: 2.3rem; font-weight: 800; letter-spacing: 0.12em;
+    margin-top: 10px; font-variant-numeric: tabular-nums;
+  }
+  .result-card button {
+    margin-top: 14px; padding: 9px 22px; border: none; border-radius: 999px;
+    background: rgba(255,255,255,0.25); color: #fff; font-weight: 700;
+    font-size: 0.9rem; cursor: pointer;
+  }
+  .result-card button:hover { background: rgba(255,255,255,0.4); }
+  footer { text-align: center; margin-top: 28px; font-size: 0.8rem; color: #94a3b8; }
+  footer a { color: #a5b4fc; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ══════════ 선생님 모드 ══════════ -->
+  <div id="teacher">
+    <header>
+      <h1>📋 학생 코드 조회 링크 만들기</h1>
+      <p>엑셀 명단을 올리면 학생용 공유 링크가 만들어집니다</p>
+    </header>
+
+    <div class="card">
+      <label id="dropzone" for="fileInput">
+        <div class="icon">📂</div>
+        <strong>엑셀 파일을 여기에 끌어다 놓거나 클릭해서 선택하세요</strong>
+        <span>.xlsx 파일 · 이름과 코드가 들어 있는 명단</span>
+      </label>
+      <input type="file" id="fileInput" accept=".xlsx,.xls" class="sr-only">
+      <div id="uploadError" class="error hidden"></div>
+    </div>
+
+    <div id="setup" class="card hidden">
+      <label class="field">명단 제목 (학생 화면에 표시됩니다)</label>
+      <input type="text" id="titleInput" placeholder="예: 1학년 8반">
+
+      <div id="colPick">
+        <p class="colpick-hint">자동으로 인식된 열입니다. 잘못됐을 때만 바꾸면 돼요.</p>
+        <label class="field">이름 열</label>
+        <select id="selName"></select>
+        <label class="field">코드 열</label>
+        <select id="selCode"></select>
+        <label class="field">번호 열 (없으면 '사용 안 함')</label>
+        <select id="selNo"></select>
+      </div>
+
+      <label class="field">미리보기 <span id="rowCount" style="color:#6366f1"></span></label>
+      <div class="tablebox">
+        <table id="preview"></table>
+      </div>
+
+      <button class="btn" id="makeLink">🔗 공유 링크 만들기</button>
+      <div id="linkError" class="error hidden"></div>
+    </div>
+
+    <div id="linkResult" class="card hidden">
+      <strong>✅ 링크가 만들어졌습니다!</strong>
+      <div class="linkbox" id="linkText"></div>
+      <button class="btn" id="copyLink">📋 링크 복사하기</button>
+      <button class="btn ghost" id="openLink">👀 학생 화면 미리보기</button>
+      <p class="notice">이 링크를 학생들에게 공유하세요. 명단 정보는 링크 안에만 담겨 있으며
+      서버에 저장되지 않습니다. 링크만 있으면 계속 사용할 수 있습니다.</p>
+    </div>
+  </div>
+
+  <!-- ══════════ 학생 모드 ══════════ -->
+  <div id="student" class="hidden">
+    <header>
+      <h1 id="studentTitle">🔍 내 코드 찾기</h1>
+      <p>이름을 입력하면 내 코드를 확인할 수 있어요</p>
+    </header>
+
+    <div class="card">
+      <label class="field">이름</label>
+      <input type="text" id="nameInput" placeholder="이름 전체를 입력하세요 (예: 홍길동)" autocomplete="off">
+      <button class="btn" id="searchBtn">내 코드 확인하기</button>
+      <div id="searchError" class="error hidden"></div>
+      <div id="results"></div>
+    </div>
+  </div>
+
+  <div id="broken" class="hidden">
+    <header><h1>😥 링크에 문제가 있어요</h1></header>
+    <div class="card">
+      <p>링크가 잘리거나 손상된 것 같습니다.<br>
+      링크를 보내주신 선생님께 전체 링크를 다시 받아 접속해 주세요.</p>
+    </div>
+  </div>
+
+  <footer id="pageFooter">학생 코드 조회 · 명단은 서버에 저장되지 않습니다</footer>
+</div>
+
+<script>
+"use strict";
+
+/* ───────── 공통 ───────── */
+const $ = id => document.getElementById(id);
+const norm = s => String(s ?? "").replace(/\s+/g, "").toLowerCase();
+
+function show(el) { el.classList.remove("hidden"); }
+function hide(el) { el.classList.add("hidden"); }
+
+/* ───────── 모드 결정 ───────── */
+window.addEventListener("hashchange", () => location.reload());
+const hash = location.hash;
+if (hash.startsWith("#d=")) {
+  hide($("teacher"));
+  initStudent(hash.slice(3));
+} else {
+  initTeacher();
+}
+
+/* ═════════ 선생님 모드 ═════════ */
+let sheetRows = [];   // 2차원 배열 (헤더 포함 전체)
+let headerIdx = 0;    // 헤더 행 위치
+
+function initTeacher() {
+  const dz = $("dropzone"), fi = $("fileInput");
+  // 클릭은 <label for="fileInput">의 브라우저 기본 동작으로 처리 (JS 불필요)
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+  dz.addEventListener("drop", e => {
+    e.preventDefault(); dz.classList.remove("drag");
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fi.addEventListener("change", () => {
+    if (fi.files.length) handleFile(fi.files[0]);
+    fi.value = ""; // 같은 파일을 다시 선택해도 동작하도록 초기화
+  });
+
+  // 인터넷 차단 등으로 라이브러리를 못 불러온 경우 안내
+  if (typeof XLSX === "undefined" || typeof LZString === "undefined") {
+    fail("페이지에 필요한 구성 요소를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침(Ctrl+F5)해 주세요.");
+  }
+
+  ["selName", "selCode", "selNo"].forEach(id =>
+    $(id).addEventListener("change", renderPreview));
+
+  $("makeLink").addEventListener("click", makeLink);
+}
+
+function fail(msg) {
+  const box = $("uploadError");
+  box.textContent = msg;
+  show(box);
+  hide($("setup")); hide($("linkResult"));
+}
+
+async function handleFile(file) {
+  hide($("uploadError"));
+  if (!/\.(xlsx|xls)$/i.test(file.name)) {
+    return fail("엑셀 파일(.xlsx)만 올릴 수 있어요. 파일 형식을 확인해 주세요.");
+  }
+  let wb;
+  try {
+    wb = XLSX.read(await file.arrayBuffer());
+  } catch {
+    return fail("파일을 읽을 수 없어요. 엑셀에서 다시 저장한 뒤 올려보세요.");
+  }
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  // raw:false → 셀에 보이는 그대로의 문자열 (057370의 앞자리 0 보존)
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" })
+    .map(r => r.map(c => String(c).trim()));
+  const nonEmpty = rows.filter(r => r.some(c => c !== ""));
+  if (nonEmpty.length < 2) {
+    return fail("명단이 비어 있는 것 같아요. 파일 내용을 확인해 주세요.");
+  }
+  sheetRows = rows;
+  detectColumns();
+  $("titleInput").value = file.name.replace(/\.(xlsx|xls)$/i, "");
+  show($("setup")); hide($("linkResult"));
+  renderPreview();
+}
+
+function detectColumns() {
+  const nameRe = /(이름|성명|수강자|학생명|name)/i;
+  const codeRe = /(코드|code)/i;
+  const noRe = /^(번호|no\.?|연번|순번|출석번호)$/i;
+
+  // 헤더 행 찾기: 앞쪽 10행 중 이름/코드 키워드가 함께 있는 행
+  headerIdx = 0;
+  for (let i = 0; i < Math.min(sheetRows.length, 10); i++) {
+    const r = sheetRows[i];
+    if (r.some(c => nameRe.test(c) || /명$/.test(c)) && r.some(c => codeRe.test(c))) {
+      headerIdx = i; break;
+    }
+  }
+  const header = sheetRows[headerIdx];
+  const cols = header.map((h, i) => h || `${i + 1}번째 열`);
+
+  // 드롭다운 채우기
+  const fill = (sel, extra) => {
+    sel.innerHTML = "";
+    if (extra) sel.appendChild(new Option("사용 안 함", "-1"));
+    cols.forEach((c, i) => sel.appendChild(new Option(c, String(i))));
+  };
+  fill($("selName")); fill($("selCode")); fill($("selNo"), true);
+
+  // 키워드로 자동 선택
+  let nameIdx = header.findIndex(c => nameRe.test(c) || /명$/.test(c));
+  let codeIdx = header.findIndex(c => codeRe.test(c));
+  let noIdx = header.findIndex(c => noRe.test(c));
+
+  // 키워드 실패 시 내용으로 추정: 숫자 4자리 이상 → 코드, 한글/영문 텍스트 → 이름
+  const body = sheetRows.slice(headerIdx + 1).filter(r => r.some(c => c !== ""));
+  const scoreCol = (i, re) => body.filter(r => re.test(r[i] ?? "")).length;
+  if (codeIdx < 0) {
+    let best = -1, bestN = 0;
+    header.forEach((_, i) => { const n = scoreCol(i, /^\d{4,}$/); if (n > bestN) { bestN = n; best = i; } });
+    codeIdx = best;
+  }
+  if (nameIdx < 0) {
+    let best = -1, bestN = 0;
+    header.forEach((_, i) => {
+      if (i === codeIdx) return;
+      const n = scoreCol(i, /[가-힣a-zA-Z]{2,}/); if (n > bestN) { bestN = n; best = i; }
+    });
+    nameIdx = best;
+  }
+  $("selName").value = String(Math.max(nameIdx, 0));
+  $("selCode").value = String(Math.max(codeIdx, 0));
+  $("selNo").value = String(noIdx);
+}
+
+function currentRoster() {
+  const nameIdx = +$("selName").value, codeIdx = +$("selCode").value, noIdx = +$("selNo").value;
+  return sheetRows.slice(headerIdx + 1)
+    .map(r => ({
+      no: noIdx >= 0 ? (r[noIdx] ?? "") : "",
+      name: r[nameIdx] ?? "",
+      code: r[codeIdx] ?? ""
+    }))
+    .filter(s => s.name !== "" && s.code !== "");
+}
+
+function renderPreview() {
+  const roster = currentRoster();
+  $("rowCount").textContent = `(총 ${roster.length}명)`;
+  const t = $("preview");
+  t.innerHTML = "<tr><th>번호</th><th>이름</th><th>코드</th></tr>" +
+    roster.map(s => `<tr><td>${esc(s.no)}</td><td>${esc(s.name)}</td><td>${esc(s.code)}</td></tr>`).join("");
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+let generatedLink = "";
+
+function makeLink() {
+  hide($("linkError"));
+  const roster = currentRoster();
+  if (roster.length === 0) {
+    const box = $("linkError");
+    box.textContent = "이름·코드로 쓸 열이 올바른지 확인해 주세요. 명단에서 학생을 찾지 못했어요.";
+    return show(box);
+  }
+  const payload = {
+    t: $("titleInput").value.trim(),
+    r: roster.map(s => [s.no, s.name, s.code])
+  };
+  const packed = LZString.compressToEncodedURIComponent(JSON.stringify(payload));
+  generatedLink = location.href.split("#")[0] + "#d=" + packed;
+  $("linkText").textContent = generatedLink;
+  show($("linkResult"));
+  $("linkResult").scrollIntoView({ behavior: "smooth" });
+
+  $("copyLink").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(generatedLink);
+      $("copyLink").textContent = "✅ 복사되었습니다!";
+    } catch {
+      // 클립보드 권한이 없으면 선택이라도 되도록
+      const range = document.createRange();
+      range.selectNodeContents($("linkText"));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      $("copyLink").textContent = "링크를 길게 눌러 복사하세요";
+    }
+    setTimeout(() => { $("copyLink").textContent = "📋 링크 복사하기"; }, 2500);
+  };
+  $("openLink").onclick = () => window.open(generatedLink, "_blank");
+}
+
+/* ═════════ 학생 모드 ═════════ */
+function initStudent(packed) {
+  let data;
+  try {
+    data = JSON.parse(LZString.decompressFromEncodedURIComponent(packed));
+    if (!data || !Array.isArray(data.r) || data.r.length === 0) throw 0;
+  } catch {
+    show($("broken"));
+    return;
+  }
+  show($("student"));
+  if (data.t) {
+    // 제목에 이미 '코드'가 들어 있으면 그대로, 아니면 '코드 찾기'를 붙임
+    $("studentTitle").textContent = /코드/.test(data.t) ? `🔍 ${data.t}` : `🔍 ${data.t} 코드 찾기`;
+  }
+
+  const roster = data.r.map(([no, name, code]) => ({ no, name, code }));
+
+  const search = () => {
+    hide($("searchError"));
+    $("results").innerHTML = "";
+    const q = norm($("nameInput").value);
+    if (q === "") return;
+    const found = roster.filter(s => norm(s.name) === q);
+    if (found.length === 0) {
+      const box = $("searchError");
+      box.textContent = "명단에서 찾을 수 없어요. 이름 전체를 정확히 입력했는지 확인해 주세요.";
+      return show(box);
+    }
+    $("results").innerHTML = found.map(s => `
+      <div class="result-card">
+        <div class="who">${s.no ? esc(s.no) + "번 · " : ""}${esc(s.name)}</div>
+        <div class="code">${esc(s.code)}</div>
+        <button onclick="copyCode(this, '${esc(s.code).replace(/'/g, "\\'")}')">코드 복사</button>
+      </div>`).join("");
+    if (found.length > 1) {
+      $("results").insertAdjacentHTML("afterbegin",
+        `<p class="notice">같은 이름이 ${found.length}명 있어요. 자기 번호에 맞는 코드를 확인하세요.</p>`);
+    }
+  };
+
+  $("searchBtn").addEventListener("click", search);
+  $("nameInput").addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+  $("nameInput").focus();
+}
+
+async function copyCode(btn, code) {
+  try {
+    await navigator.clipboard.writeText(code);
+    btn.textContent = "✅ 복사됨!";
+    setTimeout(() => { btn.textContent = "코드 복사"; }, 2000);
+  } catch { /* 무시 */ }
+}
+</script>
+</body>
+</html>
